@@ -6,6 +6,10 @@ using System.Windows;
 using System.Windows.Media;
 using System.Threading;
 using Microsoft.Win32;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace BOMJCODEC.Studio;
 
@@ -23,6 +27,11 @@ public partial class MainWindow : Window
     private Task? _audioPumpTask;
     private string? _currentOutput;
     private readonly MMDeviceEnumerator _deviceEnumerator = new();
+    private DispatcherTimer? _previewTimer;
+    private string? _ffmpegLogPath;
+    private readonly object _logLock = new();
+    private readonly Queue<string> _recentFfmpegLines = new();
+    private bool _isStopping;
 
     public MainWindow()
     {
@@ -30,6 +39,7 @@ public partial class MainWindow : Window
         OutputFolderBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "BOMJCODEC");
         RefreshAudioDevices();
+        StartPreview();
     }
 
     private void RefreshDevicesButton_Click(object sender, RoutedEventArgs e) => RefreshAudioDevices();
@@ -98,6 +108,9 @@ public partial class MainWindow : Window
 
         int bitrate = QualityBox.SelectedIndex switch { 0 => 12000, 2 => 35000, _ => 20000 };
         _currentOutput = Path.Combine(folder, $"BOMJCODEC_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.mkv");
+        _ffmpegLogPath = Path.Combine(folder, $"BOMJCODEC_FFmpeg_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
+        lock (_logLock) _recentFfmpegLines.Clear();
+        _isStopping = false;
 
         // Audio is mixed in-process from WASAPI capture streams and piped to FFmpeg as 48 kHz stereo PCM.
         var args = $"-hide_banner -y -thread_queue_size 1024 -f gdigrab -framerate 60 -draw_mouse 1 -i desktop " +
@@ -115,9 +128,9 @@ public partial class MainWindow : Window
                 RedirectStandardError = true, RedirectStandardOutput = true
             };
             _ffmpeg = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-            _ffmpeg.Exited += (_, _) => Dispatcher.Invoke(() => OnFfmpegExited());
+            _ffmpeg.Exited += (_, _) => Dispatcher.BeginInvoke(new Action(OnFfmpegExited));
             _ffmpeg.Start();
-            _ = DrainErrorsAsync(_ffmpeg);
+            _ = DrainErrorsAsync(_ffmpeg, _ffmpegLogPath);
 
             _micBuffer = new BufferedWaveProvider(MixFormat) { DiscardOnBufferOverflow = true, BufferDuration = TimeSpan.FromSeconds(2), ReadFully = true };
             _systemBuffer = new BufferedWaveProvider(MixFormat) { DiscardOnBufferOverflow = true, BufferDuration = TimeSpan.FromSeconds(2), ReadFully = true };
@@ -129,7 +142,11 @@ public partial class MainWindow : Window
                 _micDevice = _deviceEnumerator.GetDevice(item.Id);
                 _micCapture = new WasapiCapture(_micDevice);
                 _micCapture.WaveFormat = MixFormat;
-                _micCapture.DataAvailable += (_, ev) => _micBuffer?.AddSamples(ev.Buffer, 0, ev.BytesRecorded);
+                _micCapture.DataAvailable += (_, ev) =>
+                {
+                    _micBuffer?.AddSamples(ev.Buffer, 0, ev.BytesRecorded);
+                    UpdateAudioMeter(ev.Buffer, ev.BytesRecorded, MicLevel);
+                };
                 _micCapture.RecordingStopped += (_, ev) =>
                 {
                     if (ev.Exception != null) Dispatcher.Invoke(() => OutputStatus.Text = "Ошибка микрофона: " + ev.Exception.Message);
@@ -144,7 +161,11 @@ public partial class MainWindow : Window
                 _renderDevice = _deviceEnumerator.GetDevice(item.Id);
                 _loopbackCapture = new WasapiLoopbackCapture(_renderDevice);
                 _loopbackCapture.WaveFormat = MixFormat;
-                _loopbackCapture.DataAvailable += (_, ev) => _systemBuffer?.AddSamples(ev.Buffer, 0, ev.BytesRecorded);
+                _loopbackCapture.DataAvailable += (_, ev) =>
+                {
+                    _systemBuffer?.AddSamples(ev.Buffer, 0, ev.BytesRecorded);
+                    UpdateAudioMeter(ev.Buffer, ev.BytesRecorded, SystemLevel);
+                };
                 _loopbackCapture.RecordingStopped += (_, ev) =>
                 {
                     if (ev.Exception != null) Dispatcher.Invoke(() => OutputStatus.Text = "Ошибка системного звука: " + ev.Exception.Message);
@@ -205,14 +226,22 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task DrainErrorsAsync(Process process)
+    private async Task DrainErrorsAsync(Process process, string? logPath)
     {
         try
         {
+            await using var log = logPath == null ? Stream.Null : new FileStream(
+                logPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            await using var writer = new StreamWriter(log) { AutoFlush = true };
             string? line;
             while ((line = await process.StandardError.ReadLineAsync()) != null)
             {
-                // Keep the pipe drained so FFmpeg cannot block on a full stderr buffer.
+                lock (_logLock)
+                {
+                    _recentFfmpegLines.Enqueue(line);
+                    while (_recentFfmpegLines.Count > 30) _recentFfmpegLines.Dequeue();
+                }
+                await writer.WriteLineAsync(line);
             }
         }
         catch { }
@@ -222,6 +251,7 @@ public partial class MainWindow : Window
 
     private async Task StopRecordingAsync()
     {
+        _isStopping = true;
         StopButton.IsEnabled = false;
         await StopCaptureAsync();
         if (_audioPumpCts != null)
@@ -272,9 +302,87 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(OnFfmpegExited);
             return;
         }
-        if (_ffmpeg == null) return;
+        if (_ffmpeg == null || _isStopping) return;
+        int exitCode = -1;
+        try { exitCode = _ffmpeg.ExitCode; } catch { }
         SetRecordingState(false);
+        if (exitCode != 0)
+        {
+            string details;
+            lock (_logLock) details = string.Join(Environment.NewLine, _recentFfmpegLines.TakeLast(12));
+            OutputStatus.Text = $"FFmpeg завершился с кодом {exitCode}. Журнал: {_ffmpegLogPath}";
+            MessageBox.Show(
+                $"FFmpeg не смог продолжить запись (код {exitCode}).\n\nПоследние сообщения:\n{details}\n\nПолный журнал: {_ffmpegLogPath}",
+                "Ошибка FFmpeg", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
+
+
+    private void StartPreview()
+    {
+        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _previewTimer.Tick += (_, _) => UpdatePreviewFrame();
+        _previewTimer.Start();
+    }
+
+    private void UpdatePreviewFrame()
+    {
+        try
+        {
+            var screen = System.Windows.Forms.Screen.PrimaryScreen;
+            if (screen == null || PreviewImage.ActualWidth < 2 || PreviewImage.ActualHeight < 2) return;
+
+            var bounds = screen.Bounds;
+            int width = Math.Min(960, bounds.Width);
+            int height = Math.Max(1, (int)(bounds.Height * (width / (double)bounds.Width)));
+
+            using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            {
+                graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, new System.Drawing.Size(width, height),
+                    System.Drawing.CopyPixelOperation.SourceCopy);
+            }
+
+            IntPtr hBitmap = bitmap.GetHbitmap();
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                PreviewImage.Source = source;
+            }
+            finally { DeleteObject(hBitmap); }
+        }
+        catch (Exception ex)
+        {
+            OutputStatus.Text = "Предпросмотр недоступен: " + ex.Message;
+        }
+    }
+
+    private void UpdateAudioMeter(byte[] buffer, int bytesRecorded, System.Windows.Controls.ProgressBar meter)
+    {
+        if (bytesRecorded < 2) return;
+        double sum = 0;
+        int samples = bytesRecorded / 2;
+        for (int i = 0; i + 1 < bytesRecorded; i += 2)
+        {
+            short sample = (short)(buffer[i] | (buffer[i + 1] << 8));
+            double normalized = sample / 32768.0;
+            sum += normalized * normalized;
+        }
+
+        double rms = Math.Sqrt(sum / Math.Max(1, samples));
+        double level = Math.Clamp(rms * 220.0, 0, 100);
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            meter.Value = level;
+            if (meter == MicLevel) MicAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Сигнал не обнаружен";
+            else SystemAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Нет системного звука";
+        }));
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
     {
@@ -307,6 +415,7 @@ public partial class MainWindow : Window
 
     protected override async void OnClosed(EventArgs e)
     {
+        _previewTimer?.Stop();
         await StopRecordingAsync();
         _deviceEnumerator.Dispose();
         base.OnClosed(e);
