@@ -107,10 +107,11 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(folder);
 
         int bitrate = QualityBox.SelectedIndex switch { 0 => 12000, 2 => 35000, _ => 20000 };
-        _currentOutput = Path.Combine(folder, $"BOMJCODEC_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.mkv");
+        _currentOutput = Path.Combine(folder, $"BOMJCODEC_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.mp4");
         _ffmpegLogPath = Path.Combine(folder, $"BOMJCODEC_FFmpeg_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
         lock (_logLock) _recentFfmpegLines.Clear();
         _isStopping = false;
+        OpenVideoButton.IsEnabled = false;
 
         // Audio is mixed in-process from WASAPI capture streams and piped to FFmpeg as 48 kHz stereo PCM.
         // Keep input options immediately adjacent to their input. Some FFmpeg builds
@@ -119,7 +120,7 @@ public partial class MainWindow : Window
                    $"-f s16le -ar 48000 -ac 2 -i pipe:0 " +
                    $"-map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -b:v {bitrate}k " +
                    $"-pix_fmt yuv420p -c:a aac -b:a 192k -af aresample=async=1:first_pts=0 " +
-                   $"-max_muxing_queue_size 2048 \"{_currentOutput}\"";
+                   $"-movflags +faststart -max_muxing_queue_size 2048 \"{_currentOutput}\"";
 
         try
         {
@@ -284,6 +285,10 @@ public partial class MainWindow : Window
         _ffmpeg?.Dispose();
         _ffmpeg = null;
         SetRecordingState(false);
+        OpenVideoButton.IsEnabled = !string.IsNullOrWhiteSpace(_currentOutput) &&
+                                    File.Exists(_currentOutput) && new FileInfo(_currentOutput).Length > 0;
+        if (OpenVideoButton.IsEnabled)
+            OutputStatus.Text = $"Видео сохранено: {_currentOutput}";
     }
 
     private async Task StopCaptureAsync()
@@ -328,6 +333,8 @@ public partial class MainWindow : Window
         _ffmpeg?.Dispose();
         _ffmpeg = null;
         SetRecordingState(false);
+        OpenVideoButton.IsEnabled = !string.IsNullOrWhiteSpace(_currentOutput) &&
+                                    File.Exists(_currentOutput) && new FileInfo(_currentOutput).Length > 0;
         if (exitCode != 0)
         {
             string details;
@@ -342,25 +349,28 @@ public partial class MainWindow : Window
 
     private void StartPreview()
     {
-        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        // A moderate refresh rate avoids repeatedly allocating full-resolution frames
+        // while still providing a smooth enough desktop preview.
+        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _previewTimer.Tick += (_, _) => UpdatePreviewFrame();
         _previewTimer.Start();
     }
 
     private void UpdatePreviewFrame()
     {
+        if (!IsLoaded || PreviewImage.ActualWidth < 2 || PreviewImage.ActualHeight < 2) return;
+
         try
         {
-            var screen = System.Windows.Forms.Screen.PrimaryScreen;
-            if (screen == null || PreviewImage.ActualWidth < 2 || PreviewImage.ActualHeight < 2) return;
-
-            // Capture the complete virtual desktop, including secondary monitors.
-            // CopyFromScreen expects source dimensions in screen pixels; scaling is
-            // performed by GDI+ after the actual screen has been copied.
             var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-            if (bounds.Width <= 0 || bounds.Height <= 0) return;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                ShowPreviewMessage("Не удалось определить размеры рабочего стола.");
+                return;
+            }
 
-            double scale = Math.Min(1.0, 960.0 / bounds.Width);
+            // Scale before allocating the preview bitmap to keep memory use predictable.
+            double scale = Math.Min(1.0, Math.Min(1280.0 / bounds.Width, 720.0 / bounds.Height));
             int width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
             int height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
 
@@ -377,7 +387,7 @@ public partial class MainWindow : Window
                 System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (var graphics = System.Drawing.Graphics.FromImage(preview))
             {
-                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                 graphics.DrawImage(full, 0, 0, width, height);
             }
 
@@ -389,12 +399,47 @@ public partial class MainWindow : Window
                     BitmapSizeOptions.FromWidthAndHeight(width, height));
                 source.Freeze();
                 PreviewImage.Source = source;
+                PreviewMessage.Visibility = Visibility.Collapsed;
             }
             finally { DeleteObject(hBitmap); }
         }
         catch (Exception ex)
         {
-            OutputStatus.Text = "Предпросмотр недоступен: " + ex.Message;
+            ShowPreviewMessage("Предпросмотр недоступен: " + ex.Message);
+        }
+    }
+
+    private void ShowPreviewMessage(string message)
+    {
+        PreviewStatus.Text = message;
+        PreviewMessage.Visibility = Visibility.Visible;
+    }
+
+    private void OpenVideoButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? selected = null;
+        if (!string.IsNullOrWhiteSpace(_currentOutput) && File.Exists(_currentOutput))
+            selected = _currentOutput;
+        else
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Открыть записанное видео",
+                Filter = "Видеофайлы|*.mp4;*.mkv;*.mov;*.avi;*.wmv|Все файлы|*.*",
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(this) == true) selected = dialog.FileName;
+        }
+
+        if (selected == null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = selected, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"Не удалось открыть видео:\n{ex.Message}",
+                "Воспроизведение", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
