@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -9,5 +8,7 @@
     <AssemblyName>BOMJCODEC.Studio</AssemblyName>
     <RootNamespace>BOMJCODEC.Studio</RootNamespace>
   </PropertyGroup>
-
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
 </Project>

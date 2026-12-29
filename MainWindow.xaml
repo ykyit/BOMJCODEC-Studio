@@ -2,25 +2,22 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BOMJCODEC Studio" Height="820" Width="1360"
-        MinHeight="680" MinWidth="1050"
-        WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}"
-        Foreground="{StaticResource TextBrush}">
+        MinHeight="700" MinWidth="1080" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="58"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-
         <DockPanel Grid.Row="0" LastChildFill="True" Margin="4,0,4,12">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                 <Border Width="34" Height="34" CornerRadius="10" Background="{StaticResource AccentBrush}" Margin="0,0,11,0">
                     <TextBlock Text="B" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel>
-                    <TextBlock Text="BOMJCODEC" FontSize="20" FontWeight="Bold" />
-                    <TextBlock Text="STUDIO  /  DESKTOP RECORDER" FontSize="9" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="BOMJCODEC" FontSize="20" FontWeight="Bold"/>
+                    <TextBlock Text="STUDIO / DESKTOP RECORDER" FontSize="9" Foreground="{StaticResource MutedBrush}"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -28,78 +25,83 @@
                 <TextBlock x:Name="StatusText" Text="ОЖИДАНИЕ" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
             </StackPanel>
         </DockPanel>
-
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="205"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="310"/>
             </Grid.ColumnDefinitions>
-
             <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="14" Margin="0,0,12,12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="СЦЕНЫ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,2,0,14"/>
-                    <StackPanel>
-                        <Border Background="#343052" CornerRadius="8" Padding="10" Margin="0,0,0,7">
-                            <TextBlock Text="▣  Рабочий стол" FontWeight="SemiBold"/>
-                        </Border>
-                        <TextBlock Text="▣  Игры" Margin="10,8" Foreground="{StaticResource MutedBrush}"/>
-                        <TextBlock Text="▣  Без камеры" Margin="10,8" Foreground="{StaticResource MutedBrush}"/>
-                        <Button Content="+  Добавить сцену" Margin="0,18,0,0" Background="{StaticResource Panel2Brush}"/>
-                    </StackPanel>
-                </DockPanel>
+                <StackPanel>
+                    <TextBlock Text="СЦЕНЫ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,2,0,14"/>
+                    <Border Background="#343052" CornerRadius="8" Padding="10">
+                        <TextBlock Text="▣  Рабочий стол" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="▣  Игры" Margin="10,12" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="▣  Без камеры" Margin="10,4" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="Захват всего рабочего стола Windows." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="4,18,4,0"/>
+                </StackPanel>
             </Border>
-
             <Grid Grid.Column="1" Margin="0,0,12,12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="150"/>
-                </Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="160"/></Grid.RowDefinitions>
                 <Border Background="#080A0F" CornerRadius="14" BorderBrush="#2A3040" BorderThickness="1">
                     <Grid>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock Text="▣" FontSize="52" Foreground="#596273" HorizontalAlignment="Center"/>
-                            <TextBlock Text="ПРЕДПРОСМОТР" FontSize="12" FontWeight="Bold" Foreground="#8791A2" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                            <TextBlock Text="Захват экрана появится здесь после запуска записи" FontSize="11" Foreground="#657084" HorizontalAlignment="Center"/>
+                            <TextBlock Text="ЗАПИСЬ РАБОЧЕГО СТОЛА" FontSize="12" FontWeight="Bold" Foreground="#8791A2" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                            <TextBlock Text="Предпросмотр появится в следующем обновлении" FontSize="11" Foreground="#657084" HorizontalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14" Background="#252B38" CornerRadius="5" Padding="8,4">
-                            <TextBlock Text="LIVE PREVIEW" FontSize="9" FontWeight="Bold" Foreground="#B8C0CE"/>
+                            <TextBlock Text="SCREEN CAPTURE" FontSize="9" FontWeight="Bold" Foreground="#B8C0CE"/>
                         </Border>
                     </Grid>
                 </Border>
                 <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="14" Margin="0,12,0,0" Padding="14">
                     <StackPanel>
-                        <TextBlock Text="АУДИОМИКШЕР" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
-                        <TextBlock Text="Системный звук" FontSize="12"/>
-                        <ProgressBar Value="0" Height="6" Margin="0,7,0,13" Background="#303747" Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Микрофон" FontSize="12"/>
-                        <ProgressBar Value="0" Height="6" Margin="0,7,0,0" Background="#303747" Foreground="#55C7A5"/>
+                        <TextBlock Text="АУДИОМИКШЕР" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="Системный звук" FontSize="12"/>
+                                <ProgressBar x:Name="SystemLevel" Value="0" Height="7" Margin="0,7,0,0" Background="#303747" Foreground="{StaticResource AccentBrush}"/>
+                                <TextBlock x:Name="SystemAudioState" Text="Ожидание" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <TextBlock Text="Микрофон" FontSize="12"/>
+                                <ProgressBar x:Name="MicLevel" Value="0" Height="7" Margin="0,7,0,0" Background="#303747" Foreground="#55C7A5"/>
+                                <TextBlock x:Name="MicAudioState" Text="Ожидание" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </Grid>
-
             <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="14" Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="УПРАВЛЕНИЕ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,2,0,14"/>
-                    <TextBlock Text="Качество записи" FontSize="12" Margin="2,0,0,6"/>
-                    <ComboBox x:Name="QualityBox" SelectedIndex="1" Height="34" Background="{StaticResource Panel2Brush}" Foreground="#171A22" Padding="7">
-                        <ComboBoxItem Content="Высокое — 12 Мбит/с"/>
-                        <ComboBoxItem Content="Очень высокое — 20 Мбит/с"/>
-                        <ComboBoxItem Content="Максимальное — 35 Мбит/с"/>
-                    </ComboBox>
-                    <TextBlock Text="Папка сохранения" FontSize="12" Margin="2,18,0,6"/>
-                    <TextBox x:Name="OutputFolderBox" Text="Videos\BOMJCODEC" Height="34" Padding="8" Background="{StaticResource Panel2Brush}" Foreground="#171A22" BorderThickness="0"/>
-                    <Button x:Name="BrowseButton" Content="Выбрать папку…" Click="BrowseButton_Click" Margin="0,7,0,0" Background="{StaticResource Panel2Brush}"/>
-                    <Separator Margin="0,20,0,16" Background="#343B4B"/>
-                    <TextBlock Text="ИСТОЧНИКИ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,0,0,10"/>
-                    <Border Background="{StaticResource Panel2Brush}" CornerRadius="8" Padding="10">
-                        <TextBlock Text="▣  Экран Windows" FontSize="12"/>
-                    </Border>
-                    <TextBlock Text="Следующий этап: захват игры, камера и микрофон." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="4,12,4,0"/>
-                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="УПРАВЛЕНИЕ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,2,0,14"/>
+                        <TextBlock Text="Качество записи" FontSize="12" Margin="2,0,0,6"/>
+                        <ComboBox x:Name="QualityBox" SelectedIndex="1" Height="34" Padding="7">
+                            <ComboBoxItem Content="Высокое — 12 Мбит/с"/>
+                            <ComboBoxItem Content="Очень высокое — 20 Мбит/с"/>
+                            <ComboBoxItem Content="Максимальное — 35 Мбит/с"/>
+                        </ComboBox>
+                        <TextBlock Text="Папка сохранения" FontSize="12" Margin="2,15,0,6"/>
+                        <TextBox x:Name="OutputFolderBox" Height="34" Padding="8" Background="{StaticResource Panel2Brush}" Foreground="#171A22" BorderThickness="0"/>
+                        <Button Content="Выбрать папку…" Click="BrowseButton_Click" Margin="0,7,0,0" Background="{StaticResource Panel2Brush}"/>
+                        <Separator Margin="0,16,0,12" Background="#343B4B"/>
+                        <TextBlock Text="АУДИОИСТОЧНИКИ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="2,0,0,10"/>
+                        <CheckBox x:Name="SystemAudioCheck" Content="Записывать звук компьютера" IsChecked="True" Margin="2,2,0,6"/>
+                        <TextBlock Text="Устройство вывода" FontSize="11" Margin="2,7,0,5"/>
+                        <ComboBox x:Name="OutputDeviceBox" Height="34" DisplayMemberPath="Name"/>
+                        <CheckBox x:Name="MicCheck" Content="Записывать микрофон" IsChecked="True" Margin="2,14,0,6"/>
+                        <TextBlock Text="Микрофон" FontSize="11" Margin="2,7,0,5"/>
+                        <ComboBox x:Name="MicDeviceBox" Height="34" DisplayMemberPath="Name"/>
+                        <Button Content="Обновить устройства" Click="RefreshDevicesButton_Click" Margin="0,12,0,0" Background="{StaticResource Panel2Brush}"/>
+                        <TextBlock Text="Звук захватывается через Windows WASAPI. Системный звук записывается через loopback выбранного устройства." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="3,12,3,0"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
-
         <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="12">
             <DockPanel>
                 <TextBlock x:Name="OutputStatus" Text="Готов к записи" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" FontSize="11"/>
