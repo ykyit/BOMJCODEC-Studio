@@ -20,7 +20,7 @@
                 </Border>
                 <StackPanel>
                     <TextBlock Text="BOMJCODEC" FontSize="20" FontWeight="Bold" />
-                    <TextBlock Text="STUDIO  /  DESKTOP RECORDER" FontSize="9" Foreground="{StaticResource MutedBrush}" CharacterSpacing="2"/>
+                    <TextBlock Text="STUDIO  /  DESKTOP RECORDER" FontSize="9" Foreground="{StaticResource MutedBrush}"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
