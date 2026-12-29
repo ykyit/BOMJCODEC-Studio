@@ -113,8 +113,10 @@ public partial class MainWindow : Window
         _isStopping = false;
 
         // Audio is mixed in-process from WASAPI capture streams and piped to FFmpeg as 48 kHz stereo PCM.
-        var args = $"-hide_banner -y -thread_queue_size 1024 -f gdigrab -framerate 60 -draw_mouse 1 -i desktop " +
-                   $"-thread_queue_size 1024 -f s16le -ar 48000 -ac 2 -i pipe:0 " +
+        // Keep input options immediately adjacent to their input. Some FFmpeg builds
+        // reject thread_queue_size for gdigrab, which caused error -22 on startup.
+        var args = $"-hide_banner -y -f gdigrab -framerate 30 -draw_mouse 1 -i desktop " +
+                   $"-f s16le -ar 48000 -ac 2 -i pipe:0 " +
                    $"-map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -b:v {bitrate}k " +
                    $"-pix_fmt yuv420p -c:a aac -b:a 192k -af aresample=async=1:first_pts=0 " +
                    $"-max_muxing_queue_size 2048 \"{_currentOutput}\"";
@@ -299,12 +301,32 @@ public partial class MainWindow : Window
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.Invoke(OnFfmpegExited);
+            Dispatcher.BeginInvoke(new Action(OnFfmpegExited));
             return;
         }
         if (_ffmpeg == null || _isStopping) return;
         int exitCode = -1;
         try { exitCode = _ffmpeg.ExitCode; } catch { }
+        _ = HandleUnexpectedFfmpegExitAsync(exitCode);
+    }
+
+    private async Task HandleUnexpectedFfmpegExitAsync(int exitCode)
+    {
+        // If FFmpeg fails on startup, do not leave WASAPI devices running in the background.
+        await StopCaptureAsync();
+        if (_audioPumpCts != null)
+        {
+            await _audioPumpCts.CancelAsync();
+            if (_audioPumpTask != null)
+            {
+                try { await _audioPumpTask; } catch { }
+            }
+            _audioPumpCts.Dispose();
+            _audioPumpCts = null;
+        }
+
+        _ffmpeg?.Dispose();
+        _ffmpeg = null;
         SetRecordingState(false);
         if (exitCode != 0)
         {
@@ -332,22 +354,39 @@ public partial class MainWindow : Window
             var screen = System.Windows.Forms.Screen.PrimaryScreen;
             if (screen == null || PreviewImage.ActualWidth < 2 || PreviewImage.ActualHeight < 2) return;
 
-            var bounds = screen.Bounds;
-            int width = Math.Min(960, bounds.Width);
-            int height = Math.Max(1, (int)(bounds.Height * (width / (double)bounds.Width)));
+            // Capture the complete virtual desktop, including secondary monitors.
+            // CopyFromScreen expects source dimensions in screen pixels; scaling is
+            // performed by GDI+ after the actual screen has been copied.
+            var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
 
-            using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            double scale = Math.Min(1.0, 960.0 / bounds.Width);
+            int width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
+
+            using var full = new System.Drawing.Bitmap(bounds.Width, bounds.Height,
+                System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(full))
             {
-                graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, new System.Drawing.Size(width, height),
+                graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0,
+                    new System.Drawing.Size(bounds.Width, bounds.Height),
                     System.Drawing.CopyPixelOperation.SourceCopy);
             }
 
-            IntPtr hBitmap = bitmap.GetHbitmap();
+            using var preview = new System.Drawing.Bitmap(width, height,
+                System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(preview))
+            {
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(full, 0, 0, width, height);
+            }
+
+            IntPtr hBitmap = preview.GetHbitmap();
             try
             {
                 var source = Imaging.CreateBitmapSourceFromHBitmap(
-                    hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    hBitmap, IntPtr.Zero, Int32Rect.Empty,
+                    BitmapSizeOptions.FromWidthAndHeight(width, height));
                 source.Freeze();
                 PreviewImage.Source = source;
             }
@@ -362,22 +401,59 @@ public partial class MainWindow : Window
     private void UpdateAudioMeter(byte[] buffer, int bytesRecorded, System.Windows.Controls.ProgressBar meter)
     {
         if (bytesRecorded < 2) return;
+
+        // WASAPI can expose PCM or IEEE-float buffers depending on the device.
+        // Decode according to the actual stream format instead of assuming 16-bit PCM.
+        WaveFormat? format = meter == MicLevel ? _micCapture?.WaveFormat : _loopbackCapture?.WaveFormat;
+        int bits = format?.BitsPerSample ?? 16;
+        bool isFloat = format?.Encoding == WaveFormatEncoding.IeeeFloat;
+        int sampleBytes = Math.Max(1, bits / 8);
+        int sampleCount = bytesRecorded / sampleBytes;
+        if (sampleCount <= 0) return;
+
         double sum = 0;
-        int samples = bytesRecorded / 2;
-        for (int i = 0; i + 1 < bytesRecorded; i += 2)
+        int valid = 0;
+        for (int i = 0; i + sampleBytes <= bytesRecorded; i += sampleBytes)
         {
-            short sample = (short)(buffer[i] | (buffer[i + 1] << 8));
-            double normalized = sample / 32768.0;
-            sum += normalized * normalized;
+            double sample;
+            if (isFloat && sampleBytes == 4)
+                sample = BitConverter.ToSingle(buffer, i);
+            else if (bits == 16)
+                sample = BitConverter.ToInt16(buffer, i) / 32768.0;
+            else if (bits == 24)
+            {
+                int value = buffer[i] | (buffer[i + 1] << 8) | (buffer[i + 2] << 16);
+                if ((value & 0x800000) != 0) value |= unchecked((int)0xFF000000);
+                sample = value / 8388608.0;
+            }
+            else if (bits == 32)
+                sample = BitConverter.ToInt32(buffer, i) / 2147483648.0;
+            else if (bits == 8)
+                sample = (buffer[i] - 128) / 128.0;
+            else
+                continue;
+
+            if (double.IsFinite(sample))
+            {
+                sum += sample * sample;
+                valid++;
+            }
         }
 
-        double rms = Math.Sqrt(sum / Math.Max(1, samples));
-        double level = Math.Clamp(rms * 220.0, 0, 100);
+        double rms = Math.Sqrt(sum / Math.Max(1, valid));
+        double level = Math.Clamp(rms * 250.0, 0, 100);
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            meter.Value = level;
-            if (meter == MicLevel) MicAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Сигнал не обнаружен";
-            else SystemAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Нет системного звука";
+            if (meter == MicLevel)
+            {
+                MicLevel.Value = level;
+                MicAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Сигнал не обнаружен";
+            }
+            else
+            {
+                SystemLevel.Value = level;
+                SystemAudioState.Text = level > 1 ? $"Сигнал: {level:0}%" : "Нет системного звука";
+            }
         }));
     }
 
