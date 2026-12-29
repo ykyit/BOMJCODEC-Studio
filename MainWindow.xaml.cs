@@ -64,8 +64,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не удалось получить список аудиоустройств:\n{ex.Message}",
-                "Аудиоустройства", MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show($"Не удалось получить список аудиоустройств:\n{ex.Message}",
+                "Аудиоустройства", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
         }
     }
 
@@ -76,8 +76,8 @@ public partial class MainWindow : Window
         string ffmpegPath = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
         if (!File.Exists(ffmpegPath))
         {
-            MessageBox.Show("В комплекте не найден ffmpeg.exe. Скачай новую сборку из GitHub Actions — теперь FFmpeg включается автоматически.",
-                "Не найден FFmpeg", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show("В комплекте не найден ffmpeg.exe. Скачай новую сборку из GitHub Actions — теперь FFmpeg включается автоматически.",
+                "Не найден FFmpeg", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             return;
         }
 
@@ -85,19 +85,19 @@ public partial class MainWindow : Window
         bool useSystem = SystemAudioCheck.IsChecked == true;
         if (!useMic && !useSystem)
         {
-            MessageBox.Show("Включи хотя бы один аудиоисточник или продолжи без звука.",
-                "Аудио отключено", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Включи хотя бы один аудиоисточник или продолжи без звука.",
+                "Аудио отключено", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         }
         if (useMic && MicDeviceBox.SelectedItem is not AudioDeviceItem)
         {
-            MessageBox.Show("Выбери микрофон или отключи запись микрофона.", "Нет микрофона",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show("Выбери микрофон или отключи запись микрофона.", "Нет микрофона",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
             return;
         }
         if (useSystem && OutputDeviceBox.SelectedItem is not AudioDeviceItem)
         {
-            MessageBox.Show("Выбери устройство вывода звука или отключи системный звук.", "Нет устройства вывода",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show("Выбери устройство вывода звука или отключи системный звук.", "Нет устройства вывода",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
             return;
         }
 
@@ -184,8 +184,8 @@ public partial class MainWindow : Window
             try { if (_ffmpeg is { HasExited: false }) _ffmpeg.Kill(true); } catch { }
             _ffmpeg?.Dispose();
             _ffmpeg = null;
-            MessageBox.Show($"Не удалось начать запись:\n{ex.Message}", "Ошибка записи",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show($"Не удалось начать запись:\n{ex.Message}", "Ошибка записи",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 
@@ -311,9 +311,9 @@ public partial class MainWindow : Window
             string details;
             lock (_logLock) details = string.Join(Environment.NewLine, _recentFfmpegLines.TakeLast(12));
             OutputStatus.Text = $"FFmpeg завершился с кодом {exitCode}. Журнал: {_ffmpegLogPath}";
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 $"FFmpeg не смог продолжить запись (код {exitCode}).\n\nПоследние сообщения:\n{details}\n\nПолный журнал: {_ffmpegLogPath}",
-                "Ошибка FFmpeg", MessageBoxButton.OK, MessageBoxImage.Error);
+                "Ошибка FFmpeg", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 
@@ -395,8 +395,8 @@ public partial class MainWindow : Window
         RecordButton.IsEnabled = !recording;
         StopButton.IsEnabled = recording;
         StatusText.Text = recording ? "ИДЁТ ЗАПИСЬ" : "ОЖИДАНИЕ";
-        StatusText.Foreground = recording ? Brushes.IndianRed : (Brush)FindResource("MutedBrush");
-        StatusDot.Fill = recording ? Brushes.IndianRed : Brushes.Gray;
+        StatusText.Foreground = recording ? System.Windows.Media.Brushes.IndianRed : (System.Windows.Media.Brush)FindResource("MutedBrush");
+        StatusDot.Fill = recording ? System.Windows.Media.Brushes.IndianRed : System.Windows.Media.Brushes.Gray;
         if (!recording)
         {
             MicLevel.Value = 0;
