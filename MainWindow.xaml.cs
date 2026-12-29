@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace BOMJCODEC.Studio;
 
